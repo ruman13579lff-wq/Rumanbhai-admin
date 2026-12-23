@@ -1422,11 +1422,14 @@ const LOGO_URL = "https://i.ibb.co.com/gFZgFfwV/file-00000000b99881f49717e6f0d9d
                     if (d.type === 'code' && d.redeemCode) {
                         extra =
                             `<div class="bg-indigo-50/60 p-2 rounded-lg mt-2 border border-indigo-100 text-center"><span class="text-[10px] font-bold uppercase text-indigo-600">Code</span><p class="font-mono font-bold text-sm select-all">${d.redeemCode}</p></div>`;
-                    } else if (d.type === 'uid' && d.playerId) {
+                    } else if ((d.type === 'uid' || d.type === 'auto-topup-manual' || d.type === 'auto-topup') && d.playerId) {
                         const isTikTokOrder = d.accountLabel === 'TikTok Username' || /tiktok|tik tok/i.test(String(d.gameName || '')) || /^@/.test(String(d.playerId || ''));
                         const orderIdLabel = isTikTokOrder ? 'TikTok Username' : 'Player ID';
                         extra =
                             `<div class="bg-slate-50 p-2 rounded-lg mt-2"><span class="text-[10px] text-slate-400 uppercase">${orderIdLabel}</span><p class="font-mono font-bold text-sm select-all break-all">${d.playerId}</p></div>`;
+                    }
+                    if (d.type === 'auto-topup-manual') {
+                        extra += `<div class="text-xs text-amber-700 mt-2 font-semibold">Manual fulfillment required — verify the Player ID and complete the top-up before marking Complete.</div>`;
                     }
                     let statusBadge = '';
                     if (d.status === 'pending') statusBadge = `<span class="badge-status badge-pending">Pending</span>`;
@@ -1453,7 +1456,7 @@ const LOGO_URL = "https://i.ibb.co.com/gFZgFfwV/file-00000000b99881f49717e6f0d9d
                                         <span class="font-bold text-indigo-600">৳${d.price}</span>
                                         ${statusBadge}
                                     </div>
-                                    <p class="text-xs text-slate-500">${d.gameName || 'Game'} · ${d.type || 'uid'} ${d.userEmail ? '· ' + d.userEmail : ''}</p>
+                                    <p class="text-xs text-slate-500">${d.gameName || 'Game'} · ${d.type === 'auto-topup-manual' ? 'Manual Auto TopUp' : (d.type || 'uid')} ${d.userEmail || d.userName ? '· ' + (d.userEmail || d.userName) : ''}</p>
                                     ${extra}
                                     ${controls}
                                 </div>
@@ -1611,7 +1614,30 @@ const LOGO_URL = "https://i.ibb.co.com/gFZgFfwV/file-00000000b99881f49717e6f0d9d
         // ============================================================
         let currentGameId = null;
 
-        async function fetchGames() {
+        function sortAllTopItems(items, categoryName) {
+            const isAllTop = /all\s*top|alltop/i.test(String(categoryName || ''));
+            if (!isAllTop) return items;
+            const priority = [
+                [/^ff\s*like\b|^fflike\b/i, 0],
+                [/^uid\s*top\s*up\b|^uidtopup\b/i, 1],
+                [/^level\s*up\s*pass\b|^levelup\s*pass\b/i, 2],
+                [/^weekly\s*lite\b|^weekly\s*light\b/i, 3],
+                [/^weekly\b/i, 4],
+                [/^monthly\b/i, 5],
+                [/^indonesia\b|^indonesian\b/i, 6],
+                [/^pubg\b/i, 7]
+            ];
+            return items.map((item, index) => ({ item, index })).sort((a, b) => {
+                const getRank = name => {
+                    const n = String(name || '').trim();
+                    const found = priority.find(([pattern]) => pattern.test(n));
+                    return found ? found[1] : 1000;
+                };
+                return getRank(a.item.name) - getRank(b.item.name) || a.index - b.index;
+            }).map(entry => entry.item);
+        }
+
+                async function fetchGames() {
             const grid = document.getElementById('games-grid-by-category');
             if (!grid) return;
             grid.innerHTML = '<div class="text-center py-8 text-slate-400 text-sm">Loading games...</div>';
@@ -1633,7 +1659,7 @@ const LOGO_URL = "https://i.ibb.co.com/gFZgFfwV/file-00000000b99881f49717e6f0d9d
                     const cat = cats[cid];
                     if (cat.games.length) {
                         let html = '';
-                        cat.games.forEach(g => {
+                        sortAllTopItems(cat.games, cat.name).forEach(g => {
                             html += `
                                     <div class="list-item">
                                         <div class="flex items-center gap-3">
